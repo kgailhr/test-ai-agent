@@ -1,3 +1,8 @@
+import heroImage from '../assets/images/hero_ai_geometry_1797661716478.jpg';
+import memoryImage from '../assets/images/pillar_memory_context_1797661717482.jpg';
+import reasoningImage from '../assets/images/pillar_reasoning_core_1797661716318.jpg';
+import toolsImage from '../assets/images/pillar_tools_action_1797661716592.jpg';
+
 export interface ComparisonDimension {
   label: string;
   aiAnalogy: string;
@@ -54,10 +59,10 @@ export interface PracticalExample {
 }
 
 export const IMAGES = {
-  hero: '/src/assets/images/hero_ai_geometry_1797661716478.jpg',
-  reasoning: '/src/assets/images/pillar_reasoning_core_1797661716318.jpg',
-  tools: '/src/assets/images/pillar_tools_action_1797661716592.jpg',
-  memory: '/src/assets/images/pillar_memory_context_1797661717482.jpg',
+  hero: heroImage,
+  reasoning: reasoningImage,
+  tools: toolsImage,
+  memory: memoryImage,
 } as const;
 
 export const HERO_INDEX = [

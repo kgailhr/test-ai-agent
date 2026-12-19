@@ -1,10 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import {
-  ArrowUp,
-  MessageSquare,
-  RotateCcw,
-  X,
-} from 'lucide-react';
+import { ArrowUp, MessageSquare, RotateCcw, X } from 'lucide-react';
 
 interface ChatMessage {
   id: string;
@@ -29,6 +24,50 @@ function formatTime(date: Date): string {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+function extractReplyText(payload: unknown, depth = 0): string {
+  if (depth > 5 || payload == null) {
+    return '';
+  }
+
+  if (typeof payload === 'string') {
+    return payload.trim();
+  }
+
+  if (Array.isArray(payload)) {
+    for (const item of payload) {
+      const extracted = extractReplyText(item, depth + 1);
+      if (extracted) {
+        return extracted;
+      }
+    }
+    return '';
+  }
+
+  if (typeof payload === 'object') {
+    const record = payload as Record<string, unknown>;
+    const preferredKeys = [
+      'reply',
+      'output',
+      'text',
+      'response',
+      'message',
+      'answer',
+      'content',
+      'data',
+    ];
+    for (const key of preferredKeys) {
+      if (key in record) {
+        const extracted = extractReplyText(record[key], depth + 1);
+        if (extracted) {
+          return extracted;
+        }
+      }
+    }
+  }
+
+  return '';
+}
+
 export default function AgentChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [sessionId, setSessionId] = useState<string>(() => createSessionId());
@@ -49,14 +88,20 @@ export default function AgentChatWidget() {
 
     let cancelled = false;
     fetch('/api/n8n/health')
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok || !contentType.includes('application/json')) {
+          return null;
+        }
+        return res.json();
+      })
       .then((data: { configured?: boolean; host?: string } | null) => {
         if (!cancelled && data?.configured && data.host) {
           setWebhookHost(data.host);
         }
       })
       .catch(() => {
-        // Keep default display host text
+        // Static hosts like Netlify fall back to the default display host
       });
 
     return () => {
@@ -106,22 +151,30 @@ export default function AgentChatWidget() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          Accept: 'application/json, text/plain;q=0.9, */*;q=0.8',
         },
         body: JSON.stringify({
+          chatInput: trimmed,
           message: trimmed,
           sessionId,
+          timestamp: new Date().toISOString(),
         }),
       });
 
-      const data = (await response.json().catch(() => ({}))) as {
-        reply?: string;
-        error?: string;
-      };
+      const contentType = response.headers.get('content-type') || '';
+      const rawBody = await response.text();
 
       if (!response.ok) {
-        const errorText =
-          data.error ||
+        let errorText =
           'Unable to reach the n8n agent right now. Please confirm the workflow is active and try again.';
+        if (rawBody.trim() && contentType.includes('application/json')) {
+          try {
+            const parsedError = JSON.parse(rawBody) as { error?: string };
+            errorText = parsedError.error || extractReplyText(parsedError) || errorText;
+          } catch {
+            // Keep default concise error message
+          }
+        }
         setLastFailedText(trimmed);
         setMessages((prev) => [
           ...prev,
@@ -136,17 +189,46 @@ export default function AgentChatWidget() {
         return;
       }
 
-      const replyText =
-        typeof data.reply === 'string' && data.reply.trim()
-          ? data.reply.trim()
-          : 'Message received by the n8n agent.';
+      if (contentType.includes('text/html') && rawBody.includes('<div id="root">')) {
+        setLastFailedText(trimmed);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `err-${Date.now()}`,
+            role: 'agent',
+            text: 'The chat endpoint returned the website page instead of the n8n webhook. Please deploy the built dist folder with its _redirects file.',
+            time: formatTime(new Date()),
+            isError: true,
+          },
+        ]);
+        return;
+      }
+
+      let replyText = '';
+      if (rawBody.trim()) {
+        if (contentType.includes('application/json')) {
+          try {
+            replyText = extractReplyText(JSON.parse(rawBody));
+          } catch {
+            replyText = rawBody.trim();
+          }
+        } else {
+          try {
+            replyText = extractReplyText(JSON.parse(rawBody)) || rawBody.trim();
+          } catch {
+            replyText = rawBody.trim();
+          }
+        }
+      }
 
       setMessages((prev) => [
         ...prev,
         {
           id: `agent-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           role: 'agent',
-          text: replyText,
+          text:
+            replyText ||
+            'Your message was received by the n8n workflow, but no reply text was returned. Check that your workflow includes a Respond to Webhook node.',
           time: formatTime(new Date()),
         },
       ]);

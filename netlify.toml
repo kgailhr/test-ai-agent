@@ -1,0 +1,14 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[[redirects]]
+  from = "/api/n8n/chat"
+  to = "https://kgailhr001.khalisgroup.com/webhook/3d2535fb-b007-4846-8e11-32991003eea6"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
