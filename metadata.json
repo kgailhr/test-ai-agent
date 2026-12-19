@@ -1,0 +1,6 @@
+{
+  "name": "Signal & Agency",
+  "description": "A clear, interactive guide explaining artificial intelligence, how AI agents work, their building blocks, and everyday examples.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
